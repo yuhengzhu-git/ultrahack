@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ULTRAHACK</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230b0e14'/><path d='M8 24 L24 8 M18 8 H24 V14' stroke='%2300f0ff' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-era="present">
+  <div id="game-shell">
+    <canvas id="game-canvas" width="1280" height="720"></canvas>
+
+    <!-- Live In-Game HUD -->
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="stat-group">
+            <div class="stat-label">
+              <span>INTEGRITY</span>
+              <span id="hp-text">100 / 100</span>
+            </div>
+            <div class="bar-track hp-track">
+              <div id="hp-fill" class="bar-fill hp-fill"></div>
+            </div>
+          </div>
+
+          <div class="gear-row">
+            <div class="gear-badge unlocked" id="gear-sword">
+              <span class="gear-icon">⚔</span>
+              <span class="gear-name">SWORD</span>
+              <span class="gear-key">J / LMB</span>
+            </div>
+            <div class="gear-badge locked" id="gear-shield">
+              <span class="gear-icon">🛡</span>
+              <span class="gear-name" id="shield-label">NO SHIELD</span>
+              <span class="gear-key" id="shield-key">LOCKED</span>
+            </div>
+            <div class="gear-badge unlocked" id="gear-dash">
+              <span class="gear-icon">⚡</span>
+              <span class="gear-name">DASH</span>
+              <span class="gear-key">SHIFT / K</span>
+            </div>
+          </div>
+
+          <div class="stat-group shield-group hidden" id="shield-bar-group">
+            <div class="stat-label">
+              <span>SHIELD GUARD</span>
+              <span id="shield-text">READY</span>
+            </div>
+            <div class="bar-track shield-track">
+              <div id="shield-fill" class="bar-fill shield-fill"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-center">
+          <div class="era-pill" id="era-pill">
+            <span class="era-year" id="era-year">2026</span>
+            <span class="era-sep">//</span>
+            <span class="era-name" id="era-name">PRESENT DAY</span>
+          </div>
+          <div class="room-title" id="room-title">FLOOR 01 — LOBBY BREACH</div>
+          <div class="objective-text" id="objective-text">Break through the building</div>
+        </div>
+
+        <div class="hud-right">
+          <div class="mini-stat">
+            <span class="mini-label">ROOM</span>
+            <span class="mini-val" id="room-counter">1 / 9</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">TIME</span>
+            <span class="mini-val" id="timer-val">00:00</span>
+          </div>
+          <div class="mini-stat">
+            <span class="mini-label">HOSTILES</span>
+            <span class="mini-val" id="enemy-counter">0</span>
+          </div>
+          <button class="hud-btn" id="btn-mute" title="Toggle Audio (M)">🔊</button>
+          <button class="hud-btn" id="btn-pause" title="Pause (Esc)">❚❚</button>
+        </div>
+      </div>
+
+      <!-- Upper Notifications & Boss Bar (above gameplay) -->
+      <div class="hud-top-stack">
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-header">
+            <span id="boss-name">CHRONO-WARDEN</span>
+            <span id="boss-subtitle">GUARDIAN OF THE RETURN GATE</span>
+          </div>
+          <div class="bar-track boss-track">
+            <div id="boss-fill" class="bar-fill boss-fill"></div>
+          </div>
+        </div>
+
+        <div id="story-banner" class="story-banner hidden">
+          <div class="story-tag" id="story-tag">SYSTEM</div>
+          <div class="story-msg" id="story-msg"></div>
+        </div>
+      </div>
+
+      <!-- Bottom Controls Strip -->
+      <div class="hud-bottom">
+        <div class="controls-hint" id="controls-hint">
+          <span><kbd>A</kbd><kbd>D</kbd> Move</span>
+          <span><kbd>W</kbd>/<kbd>SPACE</kbd> Jump</span>
+          <span><kbd>J</kbd>/<kbd>LMB</kbd> Sword</span>
+          <span id="hint-shield" class="dimmed"><kbd>L</kbd>/<kbd>RMB</kbd> Shield / Parry</span>
+          <span><kbd>SHIFT</kbd>/<kbd>K</kbd> Dash</span>
+          <span><kbd>E</kbd> Interact</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Title Screen Overlay -->
+    <div id="screen-title" class="overlay active">
+      <div class="title-card">
+        <div class="eyebrow">STICKMAN BREACH ACTION</div>
+        <h1 class="game-title" data-text="ULTRAHACK">ULTRAHACK</h1>
+        <p class="tagline">
+          Armed with a sword, smash your way through a fortified building, claim the shield in the armory, and uncover the strange machine waiting at the end—then fight your way back from the future.
+        </p>
+
+        <div class="controls-grid">
+          <div class="ctrl-item"><kbd>A</kbd> <kbd>D</kbd> / <kbd>←</kbd> <kbd>→</kbd><span>Move</span></div>
+          <div class="ctrl-item"><kbd>W</kbd> / <kbd>SPACE</kbd><span>Jump</span></div>
+          <div class="ctrl-item"><kbd>J</kbd> / <kbd>Left Click</kbd><span>Sword Slash (3-Hit Combo)</span></div>
+          <div class="ctrl-item"><kbd>L</kbd> / <kbd>Right Click</kbd><span>Shield Block &amp; Parry (Unlockable)</span></div>
+          <div class="ctrl-item"><kbd>SHIFT</kbd> / <kbd>K</kbd><span>Dash (Invulnerable)</span></div>
+          <div class="ctrl-item"><kbd>E</kbd> / <kbd>Slash</kbd><span>Activate Machines / Break Doors</span></div>
+        </div>
+
+        <div class="btn-row">
+          <button id="btn-start" class="primary-btn">BREACH BUILDING</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="screen-pause" class="overlay">
+      <div class="modal-card">
+        <h2>PAUSED</h2>
+        <p class="modal-sub" id="pause-location">Floor 01 — Lobby Breach</p>
+        <div class="btn-col">
+          <button id="btn-resume" class="primary-btn">RESUME</button>
+          <button id="btn-retry-room" class="secondary-btn">RESTART ROOM</button>
+          <button id="btn-restart-all" class="secondary-btn">NEW RUN</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Death Overlay -->
+    <div id="screen-dead" class="overlay">
+      <div class="modal-card danger">
+        <h2>SIGNAL LOST</h2>
+        <p class="modal-sub" id="death-reason">Neutralized by building security.</p>
+        <div class="btn-col">
+          <button id="btn-respawn" class="primary-btn">RETRY ROOM [R]</button>
+          <button id="btn-dead-restart" class="secondary-btn">RESTART FROM FLOOR 1</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Victory Overlay -->
+    <div id="screen-victory" class="overlay">
+      <div class="modal-card victory">
+        <div class="eyebrow">TEMPORAL JUMP COMPLETE // YEAR 2026</div>
+        <h2>RETURNED TO PRESENT DAY</h2>
+        <p class="modal-sub">
+          You shattered the building's defenses, survived the year 3084, defeated the Chrono-Warden, and hacked your way home.
+        </p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-box-label">CLEAR TIME</span>
+            <span class="stat-box-val" id="vic-time">00:00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">HOSTILES DEFEATED</span>
+            <span class="stat-box-val" id="vic-kills">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">PERFECT PARRIES</span>
+            <span class="stat-box-val" id="vic-parries">0</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-box-label">RANK</span>
+            <span class="stat-box-val rank" id="vic-rank">S</span>
+          </div>
+        </div>
+        <div class="btn-row">
+          <button id="btn-play-again" class="primary-btn">PLAY AGAIN</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="src/constants.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/particles.js"></script>
+  <script src="src/stickman.js"></script>
+  <script src="src/entities.js"></script>
+  <script src="src/levels.js"></script>
+  <script src="src/renderer.js"></script>
+  <script src="src/game.js"></script>
+</body>
+</html>
