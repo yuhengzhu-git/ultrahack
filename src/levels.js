@@ -124,9 +124,9 @@
     era: 'present',
     year: '2026',
     title: 'FLOOR 04 — HIGH-SECURITY HALL',
-    objective: 'Deflect gunfire with your shield and break through to the final lab',
-    storyTag: 'TIP — PERFECT PARRY',
-    storyMsg: 'Tap Shield (L / Right Click) right before a bullet or heavy baton hits to PARRY—reflecting shots and stunning attackers!',
+    objective: 'Break through the high-security hall to reach the final lab',
+    storyTag: 'TIP — SHIELD GUARD',
+    storyMsg: 'Hold Shield (L / Right Click) to stop 3 damage per hit, or tap right before a melee strike to stun attackers!',
     width: 2100,
     spawn: { x: 100, y: FLOOR_Y },
     platforms: [
@@ -315,7 +315,7 @@
     title: 'FINAL SECTOR — THE CHRONO-NEXUS',
     objective: 'Defeat the Chrono-Warden and activate the Return Portal to 2026',
     storyTag: 'FINAL GUARDIAN',
-    storyMsg: 'The Return Machine is right there! Defeat the CHRONO-WARDEN—parry his energy orbs and glaive strikes to shatter his defense!',
+    storyMsg: 'The Return Machine is right there! Defeat the CHRONO-WARDEN—dodge his energy orbs and parry his glaive strikes to shatter his defense!',
     width: 1820,
     spawn: { x: 130, y: FLOOR_Y },
     platforms: [

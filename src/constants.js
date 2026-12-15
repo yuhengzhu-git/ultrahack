@@ -22,8 +22,10 @@
     dashDuration: 0.17,
     dashCooldown: 0.72,
     maxHp: 100,
+    maxLives: 3,
     maxShieldEnergy: 100,
     shieldRegenRate: 26,
+    shieldDamageReduction: 3, // Shield stops 3 damage per hit
     parryWindow: 0.21,
     invulnOnHit: 0.55,
     swordRange: 84,

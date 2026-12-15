@@ -41,6 +41,7 @@
       eraName: document.getElementById('era-name'),
       roomTitle: document.getElementById('room-title'),
       objectiveText: document.getElementById('objective-text'),
+      livesCounter: document.getElementById('lives-counter'),
       roomCounter: document.getElementById('room-counter'),
       timerVal: document.getElementById('timer-val'),
       enemyCounter: document.getElementById('enemy-counter'),
@@ -53,7 +54,10 @@
       screenPause: document.getElementById('screen-pause'),
       pauseLocation: document.getElementById('pause-location'),
       screenDead: document.getElementById('screen-dead'),
+      deathTitle: document.getElementById('death-title'),
       deathReason: document.getElementById('death-reason'),
+      btnRespawn: document.getElementById('btn-respawn'),
+      btnDeadRestart: document.getElementById('btn-dead-restart'),
       screenVictory: document.getElementById('screen-victory'),
       vicTime: document.getElementById('vic-time'),
       vicKills: document.getElementById('vic-kills'),
@@ -70,6 +74,7 @@
 
     // Persistent progression across rooms
     this.shieldUnlocked = false;
+    this.lives = PLAYER_CFG.maxLives;
     this.stats = {
       runTime: 0,
       kills: 0,
@@ -160,7 +165,8 @@
       }
 
       if (code === 'KeyR' && this.mode === 'dead') {
-        this.retryRoom();
+        if (this.lives > 0) this.retryRoom();
+        else this.startNewRun();
       }
 
       if ((code === 'Enter' || code === 'Space') && this.mode === 'title') {
@@ -205,7 +211,7 @@
     document.getElementById('btn-resume').addEventListener('click', () => this.resume());
     document.getElementById('btn-retry-room').addEventListener('click', () => {
       this.resume();
-      this.retryRoom();
+      this._loadLevel(this.levelIndex, true);
     });
     document.getElementById('btn-restart-all').addEventListener('click', () => this.startNewRun());
     document.getElementById('btn-respawn').addEventListener('click', () => this.retryRoom());
@@ -224,6 +230,7 @@
 
   startNewRun() {
     this.shieldUnlocked = false;
+    this.lives = PLAYER_CFG.maxLives;
     this.stats = { runTime: 0, kills: 0, parries: 0, deaths: 0 };
     this.mode = 'playing';
     this._hideAllOverlays();
@@ -232,10 +239,14 @@
   }
 
   retryRoom() {
+    if (this.lives <= 0) {
+      this.startNewRun();
+      return;
+    }
     this.mode = 'playing';
     this._hideAllOverlays();
     this.dom.hud.classList.remove('hidden');
-    // Keep shield if player reached Armory Vault or beyond and had already unlocked it
+    // Respawn in the same sector with full HP (using one of your 3 lives)
     this._loadLevel(this.levelIndex, false);
   }
 
@@ -271,8 +282,8 @@
     const prevHp = this.player ? this.player.hp : PLAYER_CFG.maxHp;
     this.player = new Player(this.level.spawn.x, this.level.spawn.y, this.shieldUnlocked);
     if (keepHp) {
-      // Carry over HP with a generous +30 room-clear recovery
-      this.player.hp = Math.min(PLAYER_CFG.maxHp, Math.max(45, prevHp + 30));
+      // Carry over exact HP with no regeneration between sectors
+      this.player.hp = prevHp;
     }
 
     this.barriers = (this.level.barriers || []).map((b) => new BreakableBarrier(b));
@@ -920,6 +931,34 @@
     }
   }
 
+  _checkPlayerDeath() {
+    const p = this.player;
+    if (p.hp <= 0 && !p.dead) {
+      p.hp = 0;
+      p.dead = true;
+      this.stats.deaths++;
+      this.lives = Math.max(0, this.lives - 1);
+      this.mode = 'dead';
+      this._syncHud();
+
+      if (this.lives > 0) {
+        const lifeWord = this.lives === 1 ? 'life' : 'lives';
+        this.dom.deathTitle.textContent = 'SIGNAL LOST';
+        this.dom.deathReason.textContent = `${this.lives} ${lifeWord} remaining. Continue from this sector.`;
+        this.dom.btnRespawn.classList.remove('hidden');
+        this.dom.btnDeadRestart.className = 'secondary-btn';
+        this.dom.btnDeadRestart.textContent = 'RESTART WHOLE GAME';
+      } else {
+        this.dom.deathTitle.textContent = 'GAME OVER';
+        this.dom.deathReason.textContent = 'All 3 lives lost. Restarting from Floor 01.';
+        this.dom.btnRespawn.classList.add('hidden');
+        this.dom.btnDeadRestart.className = 'primary-btn';
+        this.dom.btnDeadRestart.textContent = 'RESTART GAME [R]';
+      }
+      this.dom.screenDead.classList.add('active');
+    }
+  }
+
   _hitPlayer(dmg, knockDir, attacker = null, canParryMelee = true) {
     const p = this.player;
     if (p.dead || p.invulnTimer > 0) return;
@@ -927,8 +966,11 @@
     // Facing the attack?
     const facingAttack = knockDir !== p.facing;
 
-    // 1. Perfect Parry!
+    // 1. Perfect Parry! (Stops 3 damage and stuns attacker)
     if (p.isParrying() && facingAttack && canParryMelee) {
+      const reducedDmg = Math.max(0, dmg - PLAYER_CFG.shieldDamageReduction);
+      p.hp = Math.max(0, p.hp - reducedDmg);
+      p.invulnTimer = 0.28;
       this.stats.parries++;
       p.parryGlowTimer = 0.35;
       p.shieldEnergy = Math.min(PLAYER_CFG.maxShieldEnergy, p.shieldEnergy + 28);
@@ -937,31 +979,37 @@
       this._addShake(11, 0.22);
       this.particles.spawnRing(p.x + p.facing * 20, p.y - 42, '#facc15', 96, 0.3);
       this.particles.spawnSparks(p.x + p.facing * 20, p.y - 42, '#fde047', 22, 380);
-      this.particles.spawnText(p.x, p.y - 92, 'PERFECT PARRY!', '#fde047', 18);
+      this.particles.spawnText(p.x, p.y - 92, `PARRY! -${reducedDmg}`, '#fde047', 18);
 
       if (attacker) {
         attacker.aiState = 'stunned';
         attacker.stateTimer = attacker.isBoss ? 1.35 : 1.6;
         attacker.vx = -knockDir * 240;
       }
+      this._checkPlayerDeath();
       return;
     }
 
-    // 2. Standard Shield Block
+    // 2. Standard Shield Block (Stops 3 damage)
     if (p.hasShield && p.blocking && facingAttack && p.shieldBrokenTimer <= 0) {
+      const reducedDmg = Math.max(0, dmg - PLAYER_CFG.shieldDamageReduction);
+      p.hp = Math.max(0, p.hp - reducedDmg);
+      p.invulnTimer = 0.28;
+      p.flashTimer = 0.08;
       sound.playBlock();
       p.shieldEnergy -= dmg * 1.45;
       p.vx = knockDir * 180;
       this.particles.spawnSparks(p.x + p.facing * 22, p.y - 42, '#38bdf8', 12, 260);
-      this.particles.spawnText(p.x, p.y - 88, 'BLOCKED', '#7dd3fc', 14);
+      this.particles.spawnText(p.x, p.y - 88, `BLOCKED -${reducedDmg}`, '#7dd3fc', 15);
       this._addShake(5, 0.12);
 
       if (p.shieldEnergy <= 0) {
         p.shieldEnergy = 0;
         p.shieldBrokenTimer = 2.0;
         p.blocking = false;
-        this.particles.spawnText(p.x, p.y - 106, 'GUARD BROKEN!', '#f87171', 16);
+        this.particles.spawnText(p.x, p.y - 108, 'GUARD BROKEN!', '#f87171', 16);
       }
+      this._checkPlayerDeath();
       return;
     }
 
@@ -979,16 +1027,7 @@
     this.particles.spawnSparks(p.x, p.y - 42, '#ef4444', 16, 300);
     this.particles.spawnText(p.x, p.y - 86, `-${dmg}`, '#f87171', 17);
 
-    if (p.hp <= 0) {
-      p.dead = true;
-      this.stats.deaths++;
-      this.mode = 'dead';
-      this.dom.deathReason.textContent =
-        this.level.era === 'future'
-          ? 'Eliminated in the year 3084 before reaching the Return Portal.'
-          : 'Stopped by building security. Press R to breach this room again.';
-      this.dom.screenDead.classList.add('active');
-    }
+    this._checkPlayerDeath();
   }
 
   _updateProjectiles(dt) {
@@ -1049,28 +1088,22 @@
           const knockDir = Math.sign(proj.vx) || 1;
           const facingShot = knockDir !== p.facing;
 
-          if (p.isParrying() && facingShot) {
-            // Perfect Shield Parry Reflects Projectile at 2x speed!
-            this.stats.parries++;
-            p.parryGlowTimer = 0.35;
-            proj.fromPlayer = true;
-            proj.vx = -proj.vx * 1.65;
-            proj.vy = -proj.vy * 0.5;
-            proj.damage = Math.round(proj.damage * 2.2);
-            proj.color = '#38bdf8';
-            sound.playParry();
-            this.hitstopTimer = 0.065;
-            this._addShake(9, 0.2);
-            this.particles.spawnRing(proj.x, proj.y, '#facc15', 78, 0.26);
-            this.particles.spawnSparks(proj.x, proj.y, '#fde047', 18, 360);
-            this.particles.spawnText(p.x, p.y - 92, 'REFLECT!', '#fde047', 18);
-          } else if (p.hasShield && p.blocking && facingShot && p.shieldBrokenTimer <= 0) {
-            // Regular Shield Block absorbs projectile
+          if (p.hasShield && p.blocking && facingShot && p.shieldBrokenTimer <= 0) {
+            // Shield Block absorbs projectile and stops 3 damage (no deflection)
+            const reducedDmg = Math.max(0, proj.damage - PLAYER_CFG.shieldDamageReduction);
+            p.hp = Math.max(0, p.hp - reducedDmg);
+            p.flashTimer = 0.08;
             sound.playBlock();
             p.shieldEnergy = Math.max(0, p.shieldEnergy - proj.damage * 1.1);
             this.particles.spawnSparks(proj.x, proj.y, '#38bdf8', 10, 240);
-            this.particles.spawnText(p.x, p.y - 84, 'BLOCKED', '#7dd3fc', 13);
+            this.particles.spawnText(p.x, p.y - 84, `BLOCKED -${reducedDmg}`, '#7dd3fc', 14);
+            if (p.shieldEnergy <= 0) {
+              p.shieldBrokenTimer = 2.0;
+              p.blocking = false;
+              this.particles.spawnText(p.x, p.y - 106, 'GUARD BROKEN!', '#f87171', 16);
+            }
             proj.dead = true;
+            this._checkPlayerDeath();
           } else if (p.invulnTimer <= 0) {
             this._hitPlayer(proj.damage, knockDir, null, false);
             proj.dead = true;
@@ -1105,7 +1138,7 @@
           this.particles.spawnText(item.x, item.y - 110, 'SHIELD ACQUIRED!', '#7dd3fc', 20);
           this._showBanner(
             'GEAR UNLOCKED — AEGIS SHIELD',
-            'Hold L or Right Click to BLOCK. Tap right before an enemy hits or shoots to PARRY & REFLECT!',
+            'Hold L or Right Click to BLOCK (stops 3 damage per hit). Tap right before melee attacks to PARRY & stun attackers!',
             6.5
           );
         } else if (item.kind === 'medkit') {
@@ -1220,6 +1253,11 @@
     this.dom.eraName.textContent = this.level.era === 'future' ? 'THE FUTURE' : 'PRESENT DAY';
     this.dom.roomTitle.textContent = this.level.title;
     this.dom.objectiveText.textContent = this.level.objective;
+    let heartsHtml = '';
+    for (let i = 0; i < PLAYER_CFG.maxLives; i++) {
+      heartsHtml += i < this.lives ? '♥' : '<span class="heart-lost">♥</span>';
+    }
+    this.dom.livesCounter.innerHTML = heartsHtml;
     this.dom.roomCounter.textContent = `${this.levelIndex + 1} / ${LEVELS.length}`;
     this.dom.timerVal.textContent = this._formatTime(this.stats.runTime);
     this.dom.enemyCounter.textContent = String(this.aliveEnemyCount);

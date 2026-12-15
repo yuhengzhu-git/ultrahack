@@ -66,6 +66,10 @@
 
         <div class="hud-right">
           <div class="mini-stat">
+            <span class="mini-label">LIVES</span>
+            <span class="mini-val lives-val" id="lives-counter">♥♥♥</span>
+          </div>
+          <div class="mini-stat">
             <span class="mini-label">ROOM</span>
             <span class="mini-val" id="room-counter">1 / 9</span>
           </div>
@@ -153,11 +157,11 @@
     <!-- Death Overlay -->
     <div id="screen-dead" class="overlay">
       <div class="modal-card danger">
-        <h2>SIGNAL LOST</h2>
+        <h2 id="death-title">SIGNAL LOST</h2>
         <p class="modal-sub" id="death-reason">Neutralized by building security.</p>
         <div class="btn-col">
-          <button id="btn-respawn" class="primary-btn">RETRY ROOM [R]</button>
-          <button id="btn-dead-restart" class="secondary-btn">RESTART FROM FLOOR 1</button>
+          <button id="btn-respawn" class="primary-btn">RETRY SECTOR [R]</button>
+          <button id="btn-dead-restart" class="secondary-btn">RESTART WHOLE GAME</button>
         </div>
       </div>
     </div>
