@@ -122,6 +122,11 @@ html, body {
   background: linear-gradient(90deg, #ef4444, #f97316, #22c55e);
 }
 
+.hp-fill.playtest-hp {
+  background: linear-gradient(90deg, #00f0ff, #a855f7, #38bdf8);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.55);
+}
+
 .shield-fill {
   background: linear-gradient(90deg, #0ea5e9, #38bdf8, #a5f3fc);
 }
@@ -262,6 +267,11 @@ html, body {
   text-shadow: none;
 }
 
+.pieces-val {
+  color: #fde047;
+  text-shadow: 0 0 10px rgba(250, 204, 21, 0.45);
+}
+
 .hud-btn {
   pointer-events: auto;
   width: 36px;
@@ -281,6 +291,23 @@ html, body {
 .hud-btn:hover {
   border-color: var(--accent);
   background: rgba(255, 255, 255, 0.1);
+}
+
+.hud-btn.playtest-on {
+  border-color: #00f0ff;
+  color: #00f0ff;
+  background: rgba(0, 240, 255, 0.16);
+  box-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
+}
+
+.playtest-btn {
+  border-color: rgba(0, 240, 255, 0.45);
+  color: #7dd3fc;
+}
+
+.playtest-btn:hover {
+  border-color: #00f0ff;
+  background: rgba(0, 240, 255, 0.14);
 }
 
 /* Upper stack for Boss Bar & Story Messages (stays above gameplay) */

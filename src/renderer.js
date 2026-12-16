@@ -32,6 +32,11 @@
     ctx.save();
     ctx.translate(-camX, -camY);
 
+    // World-space interior shell below tall building roof (Room 6)
+    if (level.roofFloorY) {
+      this._drawRoofInteriorShell(ctx, level, game.barriers, game.time);
+    }
+
     // Room props behind gameplay
     this._drawProps(ctx, level, game.time, era);
 
@@ -43,11 +48,18 @@
       this._drawMachine(ctx, level.machine, game);
     }
 
-    // Pickups (Shield pedestal, Medkits)
+    // Pickups (Shield pedestal, Medkits, Machine Pieces)
     this._drawPickups(ctx, game.pickups, game.time);
 
     // Breakable Barriers & Exit Door
-    this._drawBarriers(ctx, game.barriers, !game.roomExitLocked, game.hasUnclaimedShield, game.time);
+    this._drawBarriers(
+      ctx,
+      game.barriers,
+      !game.roomExitLocked,
+      game.hasUnclaimedShield,
+      game.hasUnclaimedPiece,
+      game.time
+    );
 
     // Enemies
     for (const enemy of game.enemies) {
@@ -226,6 +238,68 @@
     ctx.restore();
   }
 
+  _drawRoofInteriorShell(ctx, level, barriers, time) {
+    const ry = level.roofFloorY;
+    ctx.save();
+
+    // Rooftop safety railing along open skyscraper roof (left of roof edge)
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(20, ry - 26);
+    ctx.lineTo(1090, ry - 26);
+    ctx.moveTo(20, ry - 14);
+    ctx.lineTo(1090, ry - 14);
+    for (let rx = 40; rx <= 1080; rx += 65) {
+      ctx.moveTo(rx, ry - 28);
+      ctx.lineTo(rx, ry);
+    }
+    ctx.stroke();
+
+    // Building interior wall backdrop below the roof slab
+    const wallG = ctx.createLinearGradient(0, ry + 20, 0, FLOOR_Y);
+    wallG.addColorStop(0, '#0a071d');
+    wallG.addColorStop(0.5, '#130c2e');
+    wallG.addColorStop(1, '#0b0820');
+    ctx.fillStyle = wallG;
+    ctx.fillRect(0, ry + 20, level.width, FLOOR_Y - (ry + 20));
+
+    // Interior structural columns & neon accent strips
+    for (let cx = 80; cx < level.width; cx += 260) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillRect(cx, ry + 24, 34, FLOOR_Y - (ry + 24));
+      ctx.fillStyle = 'rgba(0, 240, 255, 0.16)';
+      ctx.fillRect(cx + 15, ry + 24, 3, FLOOR_Y - (ry + 24));
+    }
+
+    // Skylight shaft beam streaming down from the roof window into the building
+    const win = barriers.find((b) => b.material === 'roof_window');
+    if (win) {
+      const beam = ctx.createLinearGradient(0, ry + 18, 0, FLOOR_Y);
+      beam.addColorStop(0, win.broken ? 'rgba(0, 240, 255, 0.28)' : 'rgba(125, 211, 252, 0.18)');
+      beam.addColorStop(1, 'rgba(0, 240, 255, 0.02)');
+      ctx.fillStyle = beam;
+      ctx.beginPath();
+      ctx.moveTo(win.x, ry + 18);
+      ctx.lineTo(win.x + win.w, ry + 18);
+      ctx.lineTo(win.x + win.w + 70, FLOOR_Y);
+      ctx.lineTo(win.x - 70, FLOOR_Y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Subtle ascending lift arrows on the right side of the interior
+    const pulse = 0.25 + Math.sin(time * 4) * 0.12;
+    ctx.fillStyle = `rgba(0, 240, 255, ${pulse})`;
+    ctx.font = "900 22px 'JetBrains Mono', monospace";
+    ctx.textAlign = 'center';
+    for (let ay = FLOOR_Y - 50; ay > ry + 60; ay -= 64) {
+      ctx.fillText('▲', 1840, ay);
+    }
+
+    ctx.restore();
+  }
+
   _drawProps(ctx, level, time, era) {
     for (const prop of level.props || []) {
       if (prop.kind === 'window') {
@@ -302,6 +376,29 @@
           ctx.fill();
         }
         ctx.restore();
+      } else if (prop.kind === 'antenna') {
+        ctx.save();
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(prop.x, prop.y);
+        ctx.lineTo(prop.x, prop.y - 135);
+        ctx.moveTo(prop.x - 16, prop.y - 72);
+        ctx.lineTo(prop.x + 16, prop.y - 72);
+        ctx.moveTo(prop.x - 10, prop.y - 104);
+        ctx.lineTo(prop.x + 10, prop.y - 104);
+        ctx.stroke();
+
+        // Blinking rooftop aircraft beacon
+        if (Math.floor(time * 2.2) % 2 === 0) {
+          ctx.fillStyle = '#ff2a85';
+          ctx.shadowColor = '#ff2a85';
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(prop.x, prop.y - 138, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       } else if (prop.kind === 'rack') {
         ctx.save();
         ctx.fillStyle = '#1e293b';
@@ -325,6 +422,22 @@
   _drawPlatforms(ctx, level, era, pal, time) {
     for (const p of level.platforms) {
       if (!p.oneWay) {
+        if (p.style === 'roof') {
+          // Armored skyscraper rooftop concrete & steel deck
+          ctx.fillStyle = '#14182b';
+          ctx.fillRect(p.x, p.y, p.w, p.h);
+          ctx.fillStyle = '#334155';
+          ctx.fillRect(p.x, p.y, p.w, 6);
+          ctx.save();
+          ctx.shadowColor = '#00f0ff';
+          ctx.shadowBlur = 10;
+          ctx.fillStyle = '#00f0ff';
+          ctx.fillRect(p.x, p.y, p.w, 2.5);
+          ctx.restore();
+          ctx.fillStyle = 'rgba(255, 42, 133, 0.35)';
+          ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
+          continue;
+        }
         // Main ground floor
         ctx.fillStyle = pal.floorBody;
         ctx.fillRect(p.x, p.y, p.w, p.h);
@@ -395,10 +508,21 @@
     }
   }
 
-  _drawBarriers(ctx, barriers, roomCleared, needsShield, time) {
+  _drawBarriers(ctx, barriers, roomCleared, needsShield, needsPiece, time) {
     for (const b of barriers) {
       if (b.broken) {
-        if (b.isExit) {
+        if (b.material === 'roof_window') {
+          // Glowing drop indicator through shattered skylight shaft
+          ctx.save();
+          const bob = Math.sin(time * 6) * 5;
+          ctx.font = "900 13px 'JetBrains Mono', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#38bdf8';
+          ctx.shadowColor = '#00f0ff';
+          ctx.shadowBlur = 10;
+          ctx.fillText('▼ JUMP DOWN ▼', b.x + b.w * 0.5, b.y + 34 + bob);
+          ctx.restore();
+        } else if (b.isExit) {
           // Open glowing doorway chevron inviting player through
           ctx.save();
           const pulse = 0.5 + Math.sin(time * 7) * 0.4;
@@ -417,7 +541,42 @@
       const lockedExit = b.isExit && !roomCleared;
       const flash = b.flashTimer > 0;
 
-      if (b.material === 'glass') {
+      if (b.material === 'roof_window') {
+        // Horizontal breakable skylight window in the skyscraper roof!
+        ctx.fillStyle = flash ? 'rgba(255,255,255,0.85)' : 'rgba(56, 189, 248, 0.32)';
+        ctx.strokeStyle = '#7dd3fc';
+        ctx.shadowColor = '#00f0ff';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+        // Skylight frame panes & specular diagonal glint
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.65)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let wx = b.x + 55; wx < b.x + b.w - 10; wx += 55) {
+          ctx.moveTo(wx, b.y);
+          ctx.lineTo(wx, b.y + b.h);
+        }
+        ctx.moveTo(b.x + 18, b.y + b.h - 3);
+        ctx.lineTo(b.x + 48, b.y + 3);
+        ctx.moveTo(b.x + 110, b.y + b.h - 3);
+        ctx.lineTo(b.x + 144, b.y + 3);
+        ctx.stroke();
+      } else if (b.material === 'wall') {
+        // Armored rooftop edge parapet
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2.5;
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeRect(b.x, b.y, b.w, b.h);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.45)';
+        for (let wy = b.y + 24; wy < b.y + b.h - 20; wy += 36) {
+          ctx.fillRect(b.x + 5, wy, b.w - 10, 12);
+        }
+      } else if (b.material === 'glass') {
         ctx.fillStyle = flash ? 'rgba(255,255,255,0.75)' : 'rgba(147, 197, 253, 0.28)';
         ctx.strokeStyle = '#bae6fd';
         ctx.lineWidth = 2.5;
@@ -479,14 +638,22 @@
       const labelText = lockedExit
         ? needsShield
           ? 'CLAIM SHIELD FIRST'
-          : 'CLEAR HOSTILES'
+          : needsPiece
+            ? 'FIND MACHINE PIECE FIRST'
+            : 'CLEAR HOSTILES'
         : b.isExit
           ? `SLASH -> ${b.label}`
           : b.label;
       if (labelText) {
         ctx.font = "800 11px 'JetBrains Mono', monospace";
         ctx.textAlign = 'center';
-        ctx.fillStyle = lockedExit ? '#f87171' : b.isExit ? '#4ade80' : '#bae6fd';
+        ctx.fillStyle = lockedExit
+          ? '#f87171'
+          : b.material === 'roof_window'
+            ? '#fde047'
+            : b.isExit
+              ? '#4ade80'
+              : '#bae6fd';
         ctx.fillText(labelText, b.x + b.w * 0.5, b.y - 10);
       }
 
@@ -542,6 +709,88 @@
         ctx.textAlign = 'center';
         ctx.fillStyle = '#7dd3fc';
         ctx.fillText('AEGIS SHIELD [WALK / E]', 0, -38);
+      } else if (item.kind === 'piece') {
+        // Glowing Machine Piece (Chrono Coil / Flux Core / Time Prism)
+        const beam = ctx.createLinearGradient(0, item.y - 130, 0, item.y);
+        beam.addColorStop(0, 'rgba(250, 204, 21, 0)');
+        beam.addColorStop(1, 'rgba(250, 204, 21, 0.28)');
+        ctx.fillStyle = beam;
+        ctx.fillRect(item.x - 24, item.y - 130, 48, 130);
+
+        ctx.translate(item.x, item.y - 44 + bob);
+
+        // Orbiting chrono ring
+        ctx.save();
+        ctx.rotate(time * 2.6);
+        ctx.strokeStyle = '#c084fc';
+        ctx.shadowColor = '#c084fc';
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 24, 10, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Faceted golden-cyan machine part core
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 18;
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(0, -18);
+        ctx.lineTo(15, -7);
+        ctx.lineTo(15, 7);
+        ctx.lineTo(0, 18);
+        ctx.lineTo(-15, 7);
+        ctx.lineTo(-15, -7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#00f0ff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 6, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.font = "800 11px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(`MACHINE PIECE: ${item.pieceName}`, 0, -28);
+      } else if (item.kind === 'life') {
+        // Glowing Life Replenisher (+1 LIFE heart crystal)
+        const beam = ctx.createLinearGradient(0, item.y - 110, 0, item.y);
+        beam.addColorStop(0, 'rgba(244, 63, 94, 0)');
+        beam.addColorStop(1, 'rgba(244, 63, 94, 0.28)');
+        ctx.fillStyle = beam;
+        ctx.fillRect(item.x - 20, item.y - 110, 40, 110);
+
+        const pulse = 1 + Math.sin(time * 5.5 + item.x) * 0.08;
+        ctx.translate(item.x, item.y - 36 + bob * 0.7);
+        ctx.scale(pulse, pulse);
+        ctx.shadowColor = '#fb7185';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = '#fecdd3';
+        ctx.lineWidth = 2;
+
+        // Crisp heart silhouette
+        ctx.beginPath();
+        ctx.moveTo(0, 12);
+        ctx.bezierCurveTo(-18, 0, -18, -15, -7, -15);
+        ctx.bezierCurveTo(-2, -15, 0, -10, 0, -8);
+        ctx.bezierCurveTo(0, -10, 2, -15, 7, -15);
+        ctx.bezierCurveTo(18, -15, 18, 0, 0, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.font = "800 11px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fda4af';
+        ctx.fillText('+1 LIFE', 0, -24);
       } else if (item.kind === 'medkit') {
         ctx.translate(item.x, item.y - 26 + bob * 0.6);
         ctx.shadowColor = '#22c55e';

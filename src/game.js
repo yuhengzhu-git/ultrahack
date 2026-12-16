@@ -41,6 +41,8 @@
       eraName: document.getElementById('era-name'),
       roomTitle: document.getElementById('room-title'),
       objectiveText: document.getElementById('objective-text'),
+      piecesStat: document.getElementById('pieces-stat'),
+      piecesCounter: document.getElementById('pieces-counter'),
       livesCounter: document.getElementById('lives-counter'),
       roomCounter: document.getElementById('room-counter'),
       timerVal: document.getElementById('timer-val'),
@@ -63,6 +65,8 @@
       vicKills: document.getElementById('vic-kills'),
       vicParries: document.getElementById('vic-parries'),
       vicRank: document.getElementById('vic-rank'),
+      btnPlaytestHud: document.getElementById('btn-playtest-hud'),
+      btnPausePlaytest: document.getElementById('btn-pause-playtest'),
       btnMute: document.getElementById('btn-mute'),
       btnPause: document.getElementById('btn-pause'),
     };
@@ -73,7 +77,10 @@
     this.level = LEVELS[0];
 
     // Persistent progression across rooms
+    this.playtestMode = false;
     this.shieldUnlocked = false;
+    this.collectedPieces = new Set();
+    this.collectedLives = new Set();
     this.lives = PLAYER_CFG.maxLives;
     this.stats = {
       runTime: 0,
@@ -135,8 +142,12 @@
     return this.pickups.some((p) => p.kind === 'shield' && !p.collected);
   }
 
+  get hasUnclaimedPiece() {
+    return this.pickups.some((p) => p.kind === 'piece' && !p.collected);
+  }
+
   get roomExitLocked() {
-    return this.aliveEnemyCount > 0 || this.hasUnclaimedShield;
+    return this.aliveEnemyCount > 0 || this.hasUnclaimedShield || this.hasUnclaimedPiece;
   }
 
   _bindEvents() {
@@ -206,9 +217,18 @@
     // Buttons
     document.getElementById('btn-start').addEventListener('click', () => {
       sound.unlock();
-      this.startNewRun();
+      this.startNewRun(false);
+    });
+    document.getElementById('btn-start-playtest').addEventListener('click', () => {
+      sound.unlock();
+      this.startNewRun(true);
     });
     document.getElementById('btn-resume').addEventListener('click', () => this.resume());
+    this.dom.btnPausePlaytest.addEventListener('click', () => this.togglePlaytestMode());
+    this.dom.btnPlaytestHud.addEventListener('click', () => {
+      sound.unlock();
+      this.togglePlaytestMode();
+    });
     document.getElementById('btn-retry-room').addEventListener('click', () => {
       this.resume();
       this._loadLevel(this.levelIndex, true);
@@ -228,14 +248,32 @@
     });
   }
 
-  startNewRun() {
+  startNewRun(playtest = this.playtestMode) {
+    this.playtestMode = Boolean(playtest);
     this.shieldUnlocked = false;
+    this.collectedPieces = new Set();
+    this.collectedLives = new Set();
     this.lives = PLAYER_CFG.maxLives;
     this.stats = { runTime: 0, kills: 0, parries: 0, deaths: 0 };
     this.mode = 'playing';
     this._hideAllOverlays();
     this.dom.hud.classList.remove('hidden');
     this._loadLevel(0, false);
+  }
+
+  togglePlaytestMode() {
+    this.playtestMode = !this.playtestMode;
+    if (this.playtestMode && this.player && !this.player.dead) {
+      this.player.hp = this.player.maxHp;
+    }
+    this._showBanner(
+      this.playtestMode ? 'PLAYTEST MODE ENABLED' : 'PLAYTEST MODE DISABLED',
+      this.playtestMode
+        ? 'Infinite health active! Take hits freely to explore and test every sector.'
+        : 'Normal health restored. Watch your integrity and lives!',
+      3.2
+    );
+    this._syncHud();
   }
 
   retryRoom() {
@@ -286,11 +324,21 @@
       this.player.hp = prevHp;
     }
 
+    // Ensure players starting in room 9 directly (e.g. testing) have all 3 pieces
+    if (index >= 8) {
+      this.collectedPieces.add('coil');
+      this.collectedPieces.add('core');
+      this.collectedPieces.add('prism');
+    }
+
     this.barriers = (this.level.barriers || []).map((b) => new BreakableBarrier(b));
     this.enemies = (this.level.enemies || []).map((e) => new Enemy(e.type, e.x, e.y));
     this.pickups = (this.level.pickups || []).map((p) => ({
       ...p,
-      collected: p.kind === 'shield' && this.shieldUnlocked,
+      collected:
+        (p.kind === 'shield' && this.shieldUnlocked) ||
+        (p.kind === 'piece' && this.collectedPieces.has(p.pieceId)) ||
+        (p.kind === 'life' && this.collectedLives.has(p.lifeId)),
     }));
 
     // Era theme & audio
@@ -576,7 +624,7 @@
       }
 
       p.x += p.vx * dt;
-      resolveVerticalPlatforms(p, this.level.platforms, dt, p.dropThroughTimer > 0);
+      resolveVerticalPlatforms(p, this.level.platforms, dt, p.dropThroughTimer > 0, this.barriers);
     }
 
     resolveHorizontalBarriers(p, this.barriers, this.level.width);
@@ -609,15 +657,28 @@
 
     let hitSomething = false;
 
-    // 1. Hit Breakable Barriers (Glass walls, partitions, unlocked exit doors!)
+    // 1. Hit Breakable Barriers (Glass walls, roof skylight windows, partitions, unlocked exit doors!)
     for (const b of this.barriers) {
       if (b.broken) continue;
-      if (!rectsOverlap(hitBox, b)) continue;
+      const checkBox = b.horizontal
+        ? { x: hitBox.x - 16, y: hitBox.y, w: hitBox.w + 32, h: hitBox.h + 30 }
+        : hitBox;
+      if (!rectsOverlap(checkBox, b)) continue;
+
+      if (b.indestructible) {
+        sound.playBlock();
+        this.particles.spawnSparks(b.x, p.y - 44, '#94a3b8', 6, 180);
+        continue;
+      }
 
       if (b.isExit && this.roomExitLocked) {
         sound.playBlock();
         this.particles.spawnSparks(b.x, p.y - 44, '#ef4444', 8, 220);
-        const lockMsg = this.hasUnclaimedShield ? 'CLAIM SHIELD FIRST' : 'CLEAR HOSTILES FIRST';
+        const lockMsg = this.hasUnclaimedShield
+          ? 'CLAIM SHIELD FIRST'
+          : this.hasUnclaimedPiece
+            ? 'FIND MACHINE PIECE FIRST'
+            : 'CLEAR HOSTILES FIRST';
         this.particles.spawnText(b.x, b.y - 26, lockMsg, '#f87171', 13);
         continue;
       }
@@ -627,16 +688,21 @@
       hitSomething = true;
       if (b.hp <= 0) {
         b.broken = true;
-        sound.playBreak(b.material === 'glass' ? 'glass' : 'wood');
-        const shardColor =
-          b.material === 'glass' ? '#bae6fd' : b.material === 'energy' ? '#ff2a85' : '#94a3b8';
-        this.particles.spawnShards(b.x + b.w * 0.5, b.y + b.h * 0.5, shardColor, 24);
-        this.particles.spawnText(b.x + b.w * 0.5, b.y + 30, b.isExit ? 'DOOR BREACHED!' : 'SHATTER!', '#fde047', 16);
+        const isGlass = b.material === 'glass' || b.material === 'roof_window';
+        sound.playBreak(isGlass ? 'glass' : 'wood');
+        const shardColor = isGlass ? '#bae6fd' : b.material === 'energy' ? '#ff2a85' : '#94a3b8';
+        this.particles.spawnShards(b.x + b.w * 0.5, b.y + b.h * 0.5, shardColor, 26);
+        const msg = b.material === 'roof_window'
+          ? 'WINDOW SHATTERED — JUMP DOWN!'
+          : b.isExit
+            ? 'DOOR BREACHED!'
+            : 'SHATTER!';
+        this.particles.spawnText(b.x + b.w * 0.5, b.y + (b.horizontal ? -18 : 30), msg, '#fde047', 16);
         this._addShake(10, 0.22);
         this.hitstopTimer = 0.045;
       } else {
         sound.playHit(false);
-        this.particles.spawnSparks(b.x, p.y - 44, '#e0f2fe', 9, 240);
+        this.particles.spawnSparks(b.horizontal ? p.x : b.x, b.horizontal ? b.y : p.y - 44, '#e0f2fe', 9, 240);
       }
     }
 
@@ -744,7 +810,7 @@
         e.deadTimer -= dt;
         e.vx *= Math.pow(0.05, dt);
         e.x += e.vx * dt;
-        resolveVerticalPlatforms(e, this.level.platforms, dt, false);
+        resolveVerticalPlatforms(e, this.level.platforms, dt, false, this.barriers);
         resolveHorizontalBarriers(e, this.barriers, this.level.width);
         continue;
       }
@@ -754,13 +820,28 @@
       const absDx = Math.abs(dx);
       const dist = Math.hypot(dx, dy);
 
-      // Check if an unbroken glass/energy barrier sits between enemy and player
+      // Check if an unbroken vertical barrier sits between enemy and player (or roof separates them)
       let blockedByBarrier = false;
+      let roofDropChase = false;
       for (const b of this.barriers) {
-        if (b.broken) continue;
-        if ((e.x < b.x && p.x > b.x + b.w) || (e.x > b.x + b.w && p.x < b.x)) {
+        if (b.broken || b.horizontal) continue;
+        const overlapsY = e.y > b.y && e.y - e.h < b.y + b.h;
+        if (overlapsY && ((e.x < b.x && p.x > b.x + b.w) || (e.x > b.x + b.w && p.x < b.x))) {
           blockedByBarrier = true;
           break;
+        }
+      }
+      if (this.level.roofFloorY) {
+        const pOnRoof = p.y <= this.level.roofFloorY + 24;
+        const eOnRoof = e.y <= this.level.roofFloorY + 24;
+        if (pOnRoof !== eOnRoof) {
+          if (eOnRoof && !pOnRoof) {
+            // Player jumped down through the broken roof window: roof guard runs to shaft and drops down!
+            roofDropChase = true;
+          } else {
+            // Interior enemies wait below until the player drops inside
+            blockedByBarrier = true;
+          }
         }
       }
 
@@ -863,7 +944,18 @@
         }
       } else {
         // Idle / Chase
-        if (blockedByBarrier || dist > 680) {
+        if (roofDropChase) {
+          const win = this.barriers.find((b) => b.material === 'roof_window' && b.broken);
+          if (win) {
+            const targetX = win.x + win.w * 0.5;
+            e.aiState = 'chase';
+            e.facing = targetX >= e.x ? 1 : -1;
+            e.vx = e.facing * e.speed;
+          } else {
+            e.aiState = 'idle';
+            e.vx *= Math.pow(0.05, dt);
+          }
+        } else if (blockedByBarrier || dist > 680) {
           e.aiState = 'idle';
           e.vx *= Math.pow(0.05, dt);
         } else {
@@ -926,13 +1018,26 @@
       }
 
       e.x += e.vx * dt;
-      resolveVerticalPlatforms(e, this.level.platforms, dt, false);
+      resolveVerticalPlatforms(e, this.level.platforms, dt, false, this.barriers);
       resolveHorizontalBarriers(e, this.barriers, this.level.width);
     }
   }
 
+  _applyPlayerDamage(amount) {
+    if (this.playtestMode) {
+      this.player.hp = this.player.maxHp;
+      return 0;
+    }
+    this.player.hp = Math.max(0, this.player.hp - amount);
+    return amount;
+  }
+
   _checkPlayerDeath() {
     const p = this.player;
+    if (this.playtestMode) {
+      p.hp = p.maxHp;
+      return;
+    }
     if (p.hp <= 0 && !p.dead) {
       p.hp = 0;
       p.dead = true;
@@ -968,8 +1073,7 @@
 
     // 1. Perfect Parry! (Stops 3 damage and stuns attacker)
     if (p.isParrying() && facingAttack && canParryMelee) {
-      const reducedDmg = Math.max(0, dmg - PLAYER_CFG.shieldDamageReduction);
-      p.hp = Math.max(0, p.hp - reducedDmg);
+      const reducedDmg = this._applyPlayerDamage(Math.max(0, dmg - PLAYER_CFG.shieldDamageReduction));
       p.invulnTimer = 0.28;
       this.stats.parries++;
       p.parryGlowTimer = 0.35;
@@ -979,7 +1083,7 @@
       this._addShake(11, 0.22);
       this.particles.spawnRing(p.x + p.facing * 20, p.y - 42, '#facc15', 96, 0.3);
       this.particles.spawnSparks(p.x + p.facing * 20, p.y - 42, '#fde047', 22, 380);
-      this.particles.spawnText(p.x, p.y - 92, `PARRY! -${reducedDmg}`, '#fde047', 18);
+      this.particles.spawnText(p.x, p.y - 92, this.playtestMode ? 'PARRY! (∞)' : `PARRY! -${reducedDmg}`, '#fde047', 18);
 
       if (attacker) {
         attacker.aiState = 'stunned';
@@ -992,15 +1096,14 @@
 
     // 2. Standard Shield Block (Stops 3 damage)
     if (p.hasShield && p.blocking && facingAttack && p.shieldBrokenTimer <= 0) {
-      const reducedDmg = Math.max(0, dmg - PLAYER_CFG.shieldDamageReduction);
-      p.hp = Math.max(0, p.hp - reducedDmg);
+      const reducedDmg = this._applyPlayerDamage(Math.max(0, dmg - PLAYER_CFG.shieldDamageReduction));
       p.invulnTimer = 0.28;
       p.flashTimer = 0.08;
       sound.playBlock();
       p.shieldEnergy -= dmg * 1.45;
       p.vx = knockDir * 180;
       this.particles.spawnSparks(p.x + p.facing * 22, p.y - 42, '#38bdf8', 12, 260);
-      this.particles.spawnText(p.x, p.y - 88, `BLOCKED -${reducedDmg}`, '#7dd3fc', 15);
+      this.particles.spawnText(p.x, p.y - 88, this.playtestMode ? 'BLOCKED (∞)' : `BLOCKED -${reducedDmg}`, '#7dd3fc', 15);
       this._addShake(5, 0.12);
 
       if (p.shieldEnergy <= 0) {
@@ -1014,7 +1117,7 @@
     }
 
     // 3. Direct Hit on Player
-    p.hp = Math.max(0, p.hp - dmg);
+    const dealt = this._applyPlayerDamage(dmg);
     p.invulnTimer = PLAYER_CFG.invulnOnHit;
     p.hurtTimer = 0.22;
     p.flashTimer = 0.16;
@@ -1024,8 +1127,8 @@
     sound.playPlayerHurt();
     this._addShake(10, 0.24);
     this.hitstopTimer = 0.05;
-    this.particles.spawnSparks(p.x, p.y - 42, '#ef4444', 16, 300);
-    this.particles.spawnText(p.x, p.y - 86, `-${dmg}`, '#f87171', 17);
+    this.particles.spawnSparks(p.x, p.y - 42, this.playtestMode ? '#00f0ff' : '#ef4444', 16, 300);
+    this.particles.spawnText(p.x, p.y - 86, this.playtestMode ? '∞ HP' : `-${dealt}`, this.playtestMode ? '#7dd3fc' : '#f87171', 17);
 
     this._checkPlayerDeath();
   }
@@ -1090,13 +1193,12 @@
 
           if (p.hasShield && p.blocking && facingShot && p.shieldBrokenTimer <= 0) {
             // Shield Block absorbs projectile and stops 3 damage (no deflection)
-            const reducedDmg = Math.max(0, proj.damage - PLAYER_CFG.shieldDamageReduction);
-            p.hp = Math.max(0, p.hp - reducedDmg);
+            const reducedDmg = this._applyPlayerDamage(Math.max(0, proj.damage - PLAYER_CFG.shieldDamageReduction));
             p.flashTimer = 0.08;
             sound.playBlock();
             p.shieldEnergy = Math.max(0, p.shieldEnergy - proj.damage * 1.1);
             this.particles.spawnSparks(proj.x, proj.y, '#38bdf8', 10, 240);
-            this.particles.spawnText(p.x, p.y - 84, `BLOCKED -${reducedDmg}`, '#7dd3fc', 14);
+            this.particles.spawnText(p.x, p.y - 84, this.playtestMode ? 'BLOCKED (∞)' : `BLOCKED -${reducedDmg}`, '#7dd3fc', 14);
             if (p.shieldEnergy <= 0) {
               p.shieldBrokenTimer = 2.0;
               p.blocking = false;
@@ -1141,6 +1243,28 @@
             'Hold L or Right Click to BLOCK (stops 3 damage per hit). Tap right before melee attacks to PARRY & stun attackers!',
             6.5
           );
+        } else if (item.kind === 'piece') {
+          this.collectedPieces.add(item.pieceId);
+          const count = this.collectedPieces.size;
+          this.hitstopTimer = 0.07;
+          this._addShake(7, 0.2);
+          this.particles.spawnRing(item.x, item.y - 40, '#facc15', 120, 0.4);
+          this.particles.spawnSparks(item.x, item.y - 40, '#fde047', 26, 320);
+          this.particles.spawnText(item.x, item.y - 90, `MACHINE PIECE (${count}/3)!`, '#fde047', 19);
+          this._showBanner(
+            `MACHINE PIECE RECOVERED (${count} / 3)`,
+            count < 3
+              ? `Found the ${item.pieceName}! Keep climbing up the tower to recover the remaining pieces.`
+              : `Found the ${item.pieceName}! All 3 machine pieces recovered—head to the Summit Nexus!`,
+            5.5
+          );
+        } else if (item.kind === 'life') {
+          this.collectedLives.add(item.lifeId);
+          this.lives += 1;
+          this.particles.spawnRing(item.x, item.y - 36, '#fb7185', 96, 0.35);
+          this.particles.spawnSparks(item.x, item.y - 36, '#fda4af', 20, 260);
+          this.particles.spawnText(item.x, item.y - 76, '+1 LIFE!', '#fda4af', 18);
+          this._syncHud();
         } else if (item.kind === 'medkit') {
           p.hp = Math.min(PLAYER_CFG.maxHp, p.hp + 35);
           this.particles.spawnSparks(item.x, item.y - 25, '#4ade80', 14, 220);
@@ -1224,8 +1348,17 @@
 
   _syncHud() {
     const p = this.player;
-    this.dom.hpText.textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
-    this.dom.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
+    if (this.playtestMode) {
+      this.dom.hpText.textContent = '∞ HP (PLAYTEST)';
+      this.dom.hpFill.style.width = '100%';
+      this.dom.hpFill.classList.add('playtest-hp');
+    } else {
+      this.dom.hpText.textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`;
+      this.dom.hpFill.style.width = `${(p.hp / p.maxHp) * 100}%`;
+      this.dom.hpFill.classList.remove('playtest-hp');
+    }
+    this.dom.btnPlaytestHud.classList.toggle('playtest-on', this.playtestMode);
+    this.dom.btnPausePlaytest.textContent = `PLAYTEST MODE (∞ HP): ${this.playtestMode ? 'ON' : 'OFF'}`;
 
     // Shield badge & guard bar
     if (p.hasShield) {
@@ -1253,8 +1386,15 @@
     this.dom.eraName.textContent = this.level.era === 'future' ? 'THE FUTURE' : 'PRESENT DAY';
     this.dom.roomTitle.textContent = this.level.title;
     this.dom.objectiveText.textContent = this.level.objective;
+    if (this.level.era === 'future') {
+      this.dom.piecesStat.classList.remove('hidden');
+      this.dom.piecesCounter.textContent = `${this.collectedPieces.size} / 3`;
+    } else {
+      this.dom.piecesStat.classList.add('hidden');
+    }
+    const heartSlots = Math.max(PLAYER_CFG.maxLives, this.lives);
     let heartsHtml = '';
-    for (let i = 0; i < PLAYER_CFG.maxLives; i++) {
+    for (let i = 0; i < heartSlots; i++) {
       heartsHtml += i < this.lives ? '♥' : '<span class="heart-lost">♥</span>';
     }
     this.dom.livesCounter.innerHTML = heartsHtml;

@@ -65,6 +65,10 @@
         </div>
 
         <div class="hud-right">
+          <div class="mini-stat hidden" id="pieces-stat">
+            <span class="mini-label">PIECES</span>
+            <span class="mini-val pieces-val" id="pieces-counter">0 / 3</span>
+          </div>
           <div class="mini-stat">
             <span class="mini-label">LIVES</span>
             <span class="mini-val lives-val" id="lives-counter">♥♥♥</span>
@@ -81,6 +85,7 @@
             <span class="mini-label">HOSTILES</span>
             <span class="mini-val" id="enemy-counter">0</span>
           </div>
+          <button class="hud-btn" id="btn-playtest-hud" title="Toggle Playtest Mode — Infinite Health">∞</button>
           <button class="hud-btn" id="btn-mute" title="Toggle Audio (M)">🔊</button>
           <button class="hud-btn" id="btn-pause" title="Pause (Esc)">❚❚</button>
         </div>
@@ -123,7 +128,7 @@
         <div class="eyebrow">STICKMAN BREACH ACTION</div>
         <h1 class="game-title" data-text="ULTRAHACK">ULTRAHACK</h1>
         <p class="tagline">
-          Armed with a sword, smash your way through a fortified building, claim the shield in the armory, and uncover the strange machine waiting at the end—then fight your way back from the future.
+          Armed with a sword, smash through a fortified building, claim the shield in the armory, and trigger the weird machine at the end—landing on a futuristic skyscraper roof where you must shatter the window, jump down, and recover machine pieces on your way up to return home.
         </p>
 
         <div class="controls-grid">
@@ -137,6 +142,7 @@
 
         <div class="btn-row">
           <button id="btn-start" class="primary-btn">BREACH BUILDING</button>
+          <button id="btn-start-playtest" class="secondary-btn playtest-btn">PLAYTEST MODE (∞ HP)</button>
         </div>
       </div>
     </div>
@@ -148,6 +154,7 @@
         <p class="modal-sub" id="pause-location">Floor 01 — Lobby Breach</p>
         <div class="btn-col">
           <button id="btn-resume" class="primary-btn">RESUME</button>
+          <button id="btn-pause-playtest" class="secondary-btn">PLAYTEST MODE (∞ HP): OFF</button>
           <button id="btn-retry-room" class="secondary-btn">RESTART ROOM</button>
           <button id="btn-restart-all" class="secondary-btn">NEW RUN</button>
         </div>

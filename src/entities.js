@@ -2,24 +2,33 @@
   const UH = (window.UH = window.UH || {});
   const { GRAVITY, MAX_FALL_SPEED, PLAYER_CFG } = UH;
 
-  function resolveVerticalPlatforms(entity, platforms, dt, dropThrough = false) {
+  function resolveVerticalPlatforms(entity, platforms, dt, dropThrough = false, barriers = []) {
   const prevY = entity.y;
   entity.vy = Math.min(MAX_FALL_SPEED, entity.vy + GRAVITY * dt);
   entity.y += entity.vy * dt;
   entity.grounded = false;
 
-  for (const p of platforms) {
-    if (p.oneWay && dropThrough) continue;
+  const checkSurface = (p, oneWay) => {
+    if (oneWay && dropThrough) return;
     const withinX = entity.x + entity.w * 0.45 > p.x && entity.x - entity.w * 0.45 < p.x + p.w;
-    if (!withinX) continue;
+    if (!withinX) return;
 
     if (entity.vy >= 0 && prevY <= p.y + 8 && entity.y >= p.y) {
       entity.y = p.y;
       entity.vy = 0;
       entity.grounded = true;
-    } else if (!p.oneWay && entity.vy < 0 && prevY - entity.h >= p.y + p.h - 8 && entity.y - entity.h <= p.y + p.h) {
+    } else if (!oneWay && entity.vy < 0 && prevY - entity.h >= p.y + p.h - 8 && entity.y - entity.h <= p.y + p.h) {
       entity.y = p.y + p.h + entity.h;
       entity.vy = 0;
+    }
+  };
+
+  for (const p of platforms) {
+    checkSurface(p, p.oneWay);
+  }
+  for (const b of barriers) {
+    if (!b.broken && b.horizontal) {
+      checkSurface(b, false);
     }
   }
 }
@@ -36,7 +45,7 @@ function resolveHorizontalBarriers(entity, barriers, roomWidth) {
   }
 
   for (const b of barriers) {
-    if (b.broken) continue;
+    if (b.broken || b.horizontal) continue;
     // Check vertical overlap
     if (entity.y > b.y && entity.y - entity.h < b.y + b.h) {
       const bLeft = b.x;
@@ -408,15 +417,28 @@ class Projectile {
 }
 
 class BreakableBarrier {
-  constructor({ x, y, w = 24, h = 150, hp = 35, material = 'glass', isExit = false, label = '' }) {
+  constructor({
+    x,
+    y,
+    w = 24,
+    h = 150,
+    hp = 35,
+    material = 'glass',
+    isExit = false,
+    horizontal = false,
+    indestructible = false,
+    label = '',
+  }) {
     this.x = x;
     this.y = y;
     this.w = w;
     this.h = h;
     this.hp = hp;
     this.maxHp = hp;
-    this.material = material; // glass, wood, security, energy
+    this.material = material; // glass, roof_window, wall, security, energy
     this.isExit = isExit;
+    this.horizontal = horizontal;
+    this.indestructible = indestructible;
     this.label = label;
     this.broken = false;
     this.flashTimer = 0;
